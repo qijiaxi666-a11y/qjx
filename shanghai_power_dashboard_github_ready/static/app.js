@@ -59,11 +59,15 @@ window.switchView = function(viewKey) {
     Object.values(charts).forEach(ch => { try { ch.resize(); } catch (_) {} });
   }, 40);
 
-  if (viewKey === "datacenter" && CRAWLER_AVAIL) {
+  if (viewKey === "datacenter") {
     refreshMissingCountsUI();
-    pollCrawlerStatus();
-    clearInterval(crawlPollTimer);
-    crawlPollTimer = setInterval(pollCrawlerStatus, 1800);
+    if (CRAWLER_AVAIL) {
+      pollCrawlerStatus();
+      clearInterval(crawlPollTimer);
+      crawlPollTimer = setInterval(pollCrawlerStatus, 1800);
+    } else {
+      initPublicCrawlerDemoUI();
+    }
   } else {
     clearInterval(crawlPollTimer);
   }
@@ -112,10 +116,11 @@ async function fetchDashboard() {
   AUTH_REQUIRED = !!hRes.auth_required;
   CRAWLER_AVAIL = !!hRes.crawler_available;
   if (AUTH_REQUIRED) document.getElementById("tokenBox").style.display = "block";
-  if (CRAWLER_AVAIL) {
-    document.getElementById("crawlerSection").style.display = "block";
-  } else {
+  // Always show crawler console + electric progress bar (real mode locally, interactive demo on public web)
+  document.getElementById("crawlerSection").style.display = "block";
+  if (!CRAWLER_AVAIL) {
     document.getElementById("btnSyncLocal").style.display = "none";
+    initPublicCrawlerDemoUI();
   }
 
   const res = await fetch("/api/dashboard");
@@ -690,7 +695,83 @@ document.getElementById("btnLaunchChrome").onclick = async () => {
   } catch (err) { showToast("❌ " + err.message, 4000); }
 };
 
+let demoTimer = null;
+
+function initPublicCrawlerDemoUI() {
+  const chromeEl = document.getElementById("chromeStatusText");
+  if (chromeEl) {
+    chromeEl.innerHTML =
+      '<span style="color:var(--primary);font-weight:700;">🌐 公网展示模式：</span>真实采集需在本地内网登录交易平台；点击下方按钮可体验<strong>精准识别 + 指纹防串日 + 充能进度条</strong>全流程演示。';
+  }
+  const launchBtn = document.getElementById("btnLaunchChrome");
+  if (launchBtn) {
+    launchBtn.disabled = true;
+    launchBtn.textContent = "🔒 仅本地内网可用";
+  }
+  const missBtn = document.getElementById("btnStartCrawlMissing");
+  if (missBtn && !demoTimer) {
+    missBtn.textContent = "🎬 演示：自动识别缺失日期并一键补爬";
+  }
+  const rangeBtn = document.getElementById("btnStartCrawl");
+  if (rangeBtn && !demoTimer) {
+    rangeBtn.textContent = "🎬 演示：按自定义区间补爬流程";
+  }
+}
+
+function runPublicCrawlDemo(modeLabel) {
+  if (demoTimer) return;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const ml = (DATA?.meta?.missing_load || []).filter(d => d < todayIso);
+  const mr = (DATA?.meta?.missing_rt || []).filter(d => d < todayIso);
+  const sampleDates = [...new Set([...ml, ...mr])].slice(0, 3);
+  if (!sampleDates.length) sampleDates.push("2026-12-15", "2026-12-14");
+
+  const steps = [
+    { pct: 8,  done: 0, ok: 0, label: "连接本地调试 Chrome (CDP 9222)...", eta: 7, log: `[演示] 启动 ${modeLabel}，已自动识别待补日期：${sampleDates.join("、")}` },
+    { pct: 22, done: 0, ok: 0, label: `系统实际负荷 · ${sampleDates[0]}`, eta: 6, log: `[演示] 1) 导航至省内现货信息 → 系统实际负荷` },
+    { pct: 38, done: 0, ok: 0, label: `系统实际负荷 · ${sampleDates[0]}`, eta: 5, log: `[演示] ⚡ 快速通道直填日期成功：${sampleDates[0]}（0.2s，跳过翻月卡壳）` },
+    { pct: 55, done: 1, ok: 1, label: `系统实际负荷 · ${sampleDates[0]}`, eta: 4, log: `[演示] 🔍 点击“查询”→ 表格前6行数据指纹校验通过（防串日）→ 导出 Excel 成功` },
+    { pct: 74, done: 1, ok: 1, label: `日内出清统计 · ${sampleDates[sampleDates.length - 1]}`, eta: 3, log: `[演示] ⚡ 快速通道直填 ${sampleDates[sampleDates.length - 1]} → 指纹校验通过` },
+    { pct: 90, done: 2, ok: 2, label: "归类文件并执行 SQLite 增量入库...", eta: 1, log: `[演示] ✓ 导出校验通过（9,485 bytes）→ 自动归类至目标目录` },
+    { pct: 100, done: 2, ok: 2, label: "全部完成（公网演示）", eta: 0, log: `[演示] 🎉 SQLite 增量入库完成，看板已刷新！（注：公网演示不修改实际数据库）` },
+  ];
+
+  const missBtn = document.getElementById("btnStartCrawlMissing");
+  const rangeBtn = document.getElementById("btnStartCrawl");
+  const logBox = document.getElementById("crawlLogBox");
+  const fill = document.getElementById("epFill");
+  missBtn.disabled = true;
+  rangeBtn.disabled = true;
+  logBox.textContent = "";
+  fill.classList.remove("done");
+
+  let idx = 0;
+  demoTimer = setInterval(() => {
+    const s = steps[idx];
+    const isLast = idx === steps.length - 1;
+    fill.style.width = `${s.pct}%`;
+    fill.classList.toggle("done", isLast);
+    document.getElementById("epPct").textContent = `${s.pct}%`;
+    document.getElementById("epStatusLabel").textContent = isLast ? "✅ 流程演示已完成（公网只读模式）" : `正在演示采集：${s.label}`;
+    document.getElementById("epCountText").textContent = `演示进度：${s.done} / 2 文件（成功 ${s.ok} · 跳过/失败 0）`;
+    document.getElementById("epEtaText").textContent = isLast ? "演示完成" : `预计剩余 ${s.eta} 秒`;
+    document.getElementById("epFunMsg").textContent = getFunProgressTip(s.pct, !isLast, isLast ? "done" : "crawling");
+    logBox.textContent += (logBox.textContent ? "\n" : "") + s.log;
+    logBox.scrollTop = logBox.scrollHeight;
+
+    idx++;
+    if (idx >= steps.length) {
+      clearInterval(demoTimer);
+      demoTimer = null;
+      missBtn.disabled = false;
+      rangeBtn.disabled = false;
+      showToast("🎬 补爬流程演示完成！真实采集请在本地内网环境运行");
+    }
+  }, 950);
+}
+
 document.getElementById("btnStartCrawlMissing").onclick = async () => {
+  if (!CRAWLER_AVAIL) { runPublicCrawlDemo("精准缺失日期补爬"); return; }
   const kinds = Array.from(document.querySelectorAll(".crawl-miss-kind:checked")).map(el => el.value);
   try {
     const res = await fetch("/api/crawler/start-missing", {
@@ -706,6 +787,7 @@ document.getElementById("btnStartCrawlMissing").onclick = async () => {
 };
 
 document.getElementById("btnStartCrawl").onclick = async () => {
+  if (!CRAWLER_AVAIL) { runPublicCrawlDemo("自定义区间补爬"); return; }
   const start_date = document.getElementById("crawlStart").value;
   const end_date = document.getElementById("crawlEnd").value;
   const kinds = Array.from(document.querySelectorAll(".crawl-kind:checked")).map(el => el.value);
