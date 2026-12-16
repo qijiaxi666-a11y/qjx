@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>沪电智析 · 上海市电力统调负荷与现货量价分析平台</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- Left Sidebar Navigation -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">⚡</div>
+      <div>
+        <div class="brand-title">沪电智析</div>
+        <div class="brand-sub">SH Power Trading Analytics</div>
+      </div>
+    </div>
+
+    <nav class="side-nav">
+      <div class="side-group-label">市场分析看板</div>
+      <button class="nav-item active" data-view="overview">
+        <span class="nav-item-left">📊 统量与量价总览</span>
+      </button>
+      <button class="nav-item" data-view="curves">
+        <span class="nav-item-left">📈 96点曲线与分月解剖</span>
+      </button>
+      <button class="nav-item" data-view="compare">
+        <span class="nav-item-left">⚔️ 任意日期实战对比</span>
+      </button>
+      <button class="nav-item" data-view="tables">
+        <span class="nav-item-left">🗓️ 节假日与月度明细</span>
+      </button>
+
+      <div class="side-group-label">数据采集与治理</div>
+      <button class="nav-item" data-view="datacenter">
+        <span class="nav-item-left">🔌 数据中心与自动补爬</span>
+        <span class="nav-badge" id="sideMissingBadge" style="display:none;">0</span>
+      </button>
+    </nav>
+
+    <div class="season-bar">
+      <div class="season-bar-label">
+        <span>🎨 四季主题配色</span>
+        <span id="seasonNameTag">❄️ 凛冬雪霁</span>
+      </div>
+      <div class="season-pills">
+        <button class="season-btn" data-season="winter" title="冬季·冰川雪霁">❄️ 冬</button>
+        <button class="season-btn" data-season="spring" title="春季·春和景明">🌸 春</button>
+        <button class="season-btn" data-season="summer" title="夏季·盛夏炽峰">☀️ 夏</button>
+        <button class="season-btn" data-season="autumn" title="秋季·金秋稳波">🍁 秋</button>
+      </div>
+    </div>
+
+    <div class="sidebar-foot">
+      <div><span class="live-dot"></span><strong>SQLite 实时驱动</strong></div>
+      <div id="sideCoverage" style="margin-top:4px;">正在同步状态...</div>
+    </div>
+  </aside>
+
+  <!-- Right Main Workspace -->
+  <div class="main-area">
+    <header class="topbar">
+      <div>
+        <div class="topbar-title" id="topbarTitle">📊 统量与量价总览</div>
+        <div class="topbar-sub" id="topbarSub">上海市 96 点统调负荷、煤/气开机与日前/日内现货价差动态分析</div>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" id="btnSyncLocal">🔄 增量同步目录</button>
+        <button class="btn btn-ghost" onclick="switchView('datacenter')">🔌 补爬 / 上传</button>
+        <button class="btn btn-dark" onclick="window.print()">🖨️ 打印报表</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+
+      <!-- VIEW 1: Overview -->
+      <section id="view-overview" class="view-panel active">
+        <div class="kpi-grid" id="kpiGrid"></div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <div class="toolbar-group">
+                <button class="tool-btn active" id="modeLoad">📈 系统负荷视图</button>
+                <button class="tool-btn" id="modePrice">💰 日前/日内电价视图</button>
+              </div>
+              <span id="dailyZoomStatus" style="font-size:12px; color:var(--text-muted); font-weight:600;"></span>
+            </div>
+            <div class="chart-toolbar">
+              <div class="toolbar-group" id="dailyMonthFilter"></div>
+              <div class="toolbar-group">
+                <button class="tool-btn" id="btnZoomIn">🔍 放大+</button>
+                <button class="tool-btn" id="btnZoomOut">🔎 缩小-</button>
+                <button class="tool-btn" id="btnPanLeft">◀</button>
+                <button class="tool-btn" id="btnPanRight">▶</button>
+                <button class="tool-btn" id="btnZoomReset">重置</button>
+              </div>
+            </div>
+            <div class="chart-box"><canvas id="dailyTrendChart"></canvas></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>🔥 月度燃煤开机台数 vs 日前-日内价差</span>
+              <span style="font-size:11.5px; color:var(--text-muted); font-weight:500;">识别春检/秋检负价差</span>
+            </div>
+            <div class="chart-box" style="height: 416px;"><canvas id="monthlyUnitSpreadChart"></canvas></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: Curves & Monthly Deep Dive -->
+      <section id="view-curves" class="view-panel">
+        <div class="card">
+          <div class="card-title">
+            <span>各月典型日 96 点负荷曲线自由对比</span>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span id="curveCompareHint" style="background:var(--primary-light); color:#1d4ed8; padding:4px 12px; border-radius:999px; font-weight:600; font-size:12px;"></span>
+              <button class="tool-btn active" id="btnAllMonthsReset">全部显示</button>
+            </div>
+          </div>
+          <div class="chart-box-tall"><canvas id="allMonthsCurveChart"></canvas></div>
+          <div class="multi-legend" id="allMonthsLegend"></div>
+        </div>
+
+        <div class="card" style="padding:14px 20px; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <strong style="font-size:14.5px; color:var(--navy);">选择解剖月份（查看 P10-P90 波动带 + 96 点日前/日内电价）：</strong>
+            <div class="toolbar-group" id="detailMonthPills"></div>
+          </div>
+        </div>
+        <div class="grid-equal-2">
+          <div class="card">
+            <div class="card-title" id="detailLoadTitle">典型日负荷曲线</div>
+            <div class="chart-box"><canvas id="detailLoadChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-title" id="detailPriceTitle">典型日 96 点日前 vs 日内电价</div>
+            <div class="chart-box"><canvas id="detailPriceChart"></canvas></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: Arbitrary Date Compare -->
+      <section id="view-compare" class="view-panel">
+        <div class="card" style="padding:16px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div class="toolbar-group">
+              <strong style="font-size:13.5px; color:var(--navy); margin-right:6px;">选择对比日期：</strong>
+              <input type="date" id="cmpDate1" class="date-input" value="2026-07-17" />
+              <input type="date" id="cmpDate2" class="date-input" value="2026-01-21" />
+              <input type="date" id="cmpDate3" class="date-input" value="2026-11-24" />
+              <button class="btn btn-primary" id="btnRunDateCmp" style="padding:6px 14px;">开始对比</button>
+            </div>
+            <div class="toolbar-group">
+              <button class="tool-btn" onclick="applyDatePreset('2026-07-17','2026-01-21','2026-04-10')">夏峰 vs 冬峰 vs 春平</button>
+              <button class="tool-btn" onclick="applyDatePreset('2026-02-21','2026-10-03','2026-05-02')">春节 vs 国庆 vs 五一</button>
+            </div>
+          </div>
+        </div>
+        <div class="grid-equal-2">
+          <div class="card">
+            <div class="card-title">选定日期 96 点系统负荷叠加</div>
+            <div class="chart-box-tall"><canvas id="cmpLoadChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-title">选定日期 96 点日前电价叠加</div>
+            <div class="chart-box-tall"><canvas id="cmpPriceChart"></canvas></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: Holidays & Monthly Tables -->
+      <section id="view-tables" class="view-panel">
+        <div class="card">
+          <div class="card-title">
+            <span>六大法定节假日负荷退坡与现货价差实测</span>
+            <span style="font-size:12px; color:var(--text-muted); font-weight:500;">随入库数据实时重算</span>
+          </div>
+          <div class="table-wrap">
+            <table id="holidayTbl">
+              <thead>
+                <tr>
+                  <th>节假日</th><th>核心假期</th><th>对比基准 (MW)</th><th>节中最大日均降幅</th>
+                  <th>日前 / 日内均价 (元)</th><th>日前-日内价差 (正胜率)</th><th style="text-align:left;">持续周期特征</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>各月系统负荷、开机台数及现货量价明细表</span>
+            <span style="font-size:12px; color:var(--text-muted); font-weight:500;">支持 12 月及跨年自动扩展</span>
+          </div>
+          <div class="table-wrap">
+            <table id="monthlyTbl">
+              <thead>
+                <tr>
+                  <th>月份</th><th>样本天(负荷/日前/日内)</th><th>日均负荷(MW)</th><th>月最高/最低(MW)</th>
+                  <th>峰谷差(差率)</th><th>负荷率</th><th>P90-P10带宽</th><th>月初→月末趋势</th>
+                  <th>燃煤/燃气(台)</th><th>日前/日内均价</th><th>价差(正胜率)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: Data Center, Crawler & Animated Progress -->
+      <section id="view-datacenter" class="view-panel">
+        <!-- Data Health Summary Cards -->
+        <div class="grid-3" id="healthCardsGrid" style="margin-bottom:18px;"></div>
+
+        <!-- Animated Electric Progress Bar (visible when crawler available) -->
+        <div id="crawlerSection" style="display:none;">
+          <div class="energy-progress-box">
+            <div class="ep-top">
+              <div class="ep-title">
+                <span class="ep-bolt" id="epBolt">⚡</span>
+                <span id="epStatusLabel">电网数据采集引擎待命中</span>
+              </div>
+              <div class="ep-pct" id="epPct">0%</div>
+            </div>
+            <div class="ep-track"><div class="ep-fill" id="epFill"></div></div>
+            <div class="ep-meta">
+              <span id="epCountText">进度：0 / 0 文件（成功 0 · 跳过/失败 0）</span>
+              <span id="epEtaText">预计剩余：--</span>
+            </div>
+            <div class="ep-fun" id="epFunMsg">💡 提示：已启用“日期直填快速通道” + “查询指纹防串日校验”，补爬速度提升约 2 倍！</div>
+          </div>
+
+          <div class="grid-equal-2">
+            <div class="card">
+              <div class="card-title">
+                <span>🤖 本地爬虫自动补爬控制台</span>
+                <button class="btn btn-dark" id="btnLaunchChrome" style="padding:5px 12px; font-size:12px;">🌐 启动登录 Chrome</button>
+              </div>
+              <div id="chromeStatusText" style="font-size:12.5px; margin-bottom:12px; padding:8px 12px; background:var(--surface-alt); border-radius:8px; border:1px solid var(--border);">正在检测 9222 端口...</div>
+
+              <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:12px 14px; margin-bottom:12px;">
+                <div style="font-weight:700; font-size:13.5px; color:#1e40af; margin-bottom:6px;">方式 A：自动识别并精准补爬缺失日期（推荐）</div>
+                <div id="missingCountsSummary" style="font-size:12px; color:#334155; margin-bottom:8px;">统计中...</div>
+                <div style="display:flex; flex-wrap:wrap; gap:14px; font-size:13px; margin-bottom:10px;">
+                  <label><input type="checkbox" class="crawl-miss-kind" value="load" checked /> 系统负荷 <span id="missBadgeLoad" style="color:var(--rose);font-weight:700;"></span></label>
+                  <label><input type="checkbox" class="crawl-miss-kind" value="da" checked /> 日前出清 <span id="missBadgeDa" style="color:var(--rose);font-weight:700;"></span></label>
+                  <label><input type="checkbox" class="crawl-miss-kind" value="rt" /> 日内出清 <span id="missBadgeRt" style="color:var(--rose);font-weight:700;"></span></label>
+                </div>
+                <button class="btn btn-primary" id="btnStartCrawlMissing" style="width:100%; justify-content:center;">🎯 自动识别并一键精准补爬所选缺失日期</button>
+              </div>
+
+              <div style="background:var(--surface-alt); border:1px solid var(--border); border-radius:10px; padding:12px 14px;">
+                <div style="font-weight:700; font-size:13px; color:var(--navy); margin-bottom:8px;">方式 B：按自定义日期区间批量爬取</div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px;">
+                  <input type="date" id="crawlStart" class="date-input" />
+                  <span>至</span>
+                  <input type="date" id="crawlEnd" class="date-input" />
+                  <button class="tool-btn" id="btnFillLatestRange">填至昨日</button>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:12px; font-size:12.5px; margin-bottom:10px;">
+                  <label><input type="checkbox" class="crawl-kind" value="load" checked /> 系统负荷</label>
+                  <label><input type="checkbox" class="crawl-kind" value="da" checked /> 日前出清</label>
+                  <label><input type="checkbox" class="crawl-kind" value="rt" checked /> 日内出清</label>
+                </div>
+                <button class="btn btn-dark" id="btnStartCrawl" style="width:100%; justify-content:center;">🚀 按自定义区间爬取并同步</button>
+              </div>
+            </div>
+
+            <div class="card" style="display:flex; flex-direction:column;">
+              <div class="card-title"><span>📟 实时爬虫运行终端</span></div>
+              <pre id="crawlLogBox" style="flex:1; min-height:330px; max-height:380px; background:#0b1120; color:#e2e8f0; border-radius:10px; padding:12px 14px; font-size:11.5px; overflow-y:auto; white-space:pre-wrap; line-height:1.55;">等待任务启动...</pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Web Upload Card (Always Available) -->
+        <div class="card">
+          <div class="card-title"><span>📤 网页批量拖拽上传 Excel（本地 / 公网通用）</span></div>
+          <div id="tokenBox" style="display:none; margin-bottom:10px;">
+            <input type="password" id="adminTokenInput" placeholder="公网写入保护：请输入管理员口令 (ADMIN_TOKEN)" style="width:100%; max-width:420px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px;" />
+          </div>
+          <div class="dropzone" id="dropzone">
+            <div style="font-size:28px; margin-bottom:6px;">📁</div>
+            <div style="font-weight:700; color:var(--navy);">将 Excel 文件拖拽到此处，或点击批量选择</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">支持系统实际负荷、日前时段出清、日内时段出清 .xlsx，自动归类覆盖并刷新全站</div>
+            <input type="file" id="fileInput" multiple accept=".xlsx" style="display:none;" />
+          </div>
+          <div class="upload-log" id="uploadLog"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
